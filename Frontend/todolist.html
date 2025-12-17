@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Simple To-Do App</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    body { background:#f9f9f9 }
+    .todo-container {
+      max-width:500px;
+      margin:50px auto;
+      background:#fff;
+      padding:20px;
+      border-radius:12px;
+      box-shadow:0 4px 12px rgba(0,0,0,.1)
+    }
+    .todo-item {
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      padding:8px 0;
+      border-bottom:1px solid #eee;
+    }
+    .todo-item:last-child { border-bottom:none }
+    .edit-input { width:100% }
+  </style>
+</head>
+
+<body>
+<div class="todo-container">
+  <h3 class="text-center mb-4">To-Do List</h3>
+
+  <div class="input-group mb-3">
+    <input id="todo-input" class="form-control" placeholder="Enter a task">
+    <button class="btn btn-primary" onclick="addTodo()">Add</button>
+  </div>
+
+  <ul id="todo-list" class="list-unstyled"></ul>
+</div>
+
+<script>
+let todos = [];
+
+// LOAD TODOS
+document.addEventListener('DOMContentLoaded', async () => {
+  const res = await fetch('http://localhost:5000/');
+  const data = await res.json();
+
+  todos = data.map(item => ({
+    ID: item.ID,
+    text: item.itemDescription,
+    editing: false
+  }));
+
+  renderTodos();
+});
+
+// RENDER
+function renderTodos() {
+  const list = document.getElementById('todo-list');
+  list.innerHTML = '';
+
+  todos.forEach(todo => {
+    const li = document.createElement('li');
+    li.className = 'todo-item';
+
+    if (todo.editing) {
+      li.innerHTML = `
+    <input 
+      id="edit-${todo.ID}" 
+      class="form-control edit-input" 
+      type="text" 
+      value="${todo.text}" 
+    />
+    <button class="btn btn-success btn-sm ms-2"
+      onclick="saveTodo(${todo.ID})">Save</button>
+  `;
+}
+
+    else {
+      li.innerHTML = `
+        <span>${todo.text}</span>
+        <div>
+          <button class="btn btn-warning btn-sm" onclick="editTodo(${todo.ID})">Edit</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteTodo(${todo.ID})">Delete</button>
+        </div>
+      `;
+    }
+
+    list.appendChild(li);
+  });
+}
+
+// ADD
+function addTodo() {
+  const input = document.getElementById('todo-input');
+  const text = input.value.trim();
+  if (!text) return;
+
+  fetch('http://localhost:5000/add-item', {
+    method:'POST',
+    headers:{ 'Content-Type':'application/json' },
+    body: JSON.stringify({ text })
+  })
+  .then(res => res.json())
+  .then(data => {
+    todos.push({ ID:data.id, text, editing:false });
+    input.value='';
+    renderTodos();
+  });
+}
+
+// EDIT MODE
+function editTodo(ID) {
+  todos.find(t => t.ID === ID).editing = true;
+  renderTodos();
+}
+
+// SAVE EDIT
+function saveTodo(ID) {
+  const input = document.getElementById(`edit-${ID}`);
+  const newText = input.value.trim();
+  if (!newText) return;
+
+  fetch('http://localhost:5000/edit-item', {
+    method:'PUT',
+    headers:{ 'Content-Type':'application/json' },
+    body: JSON.stringify({ ID, itemDescription:newText })
+  })
+  .then(() => {
+    const todo = todos.find(t => t.ID === ID);
+    todo.text = newText;
+    todo.editing = false;
+    renderTodos();
+  });
+}
+
+// DELETE
+function deleteTodo(ID) {
+  fetch(`http://localhost:5000/delete-item/${ID}`, {
+    method:'DELETE'
+  })
+  .then(() => {
+    todos = todos.filter(t => t.ID !== ID);
+    renderTodos();
+  });
+}
+</script>
+</body>
+</html>
